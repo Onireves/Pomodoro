@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Focus Flow // Awwwards Concept</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Space Grotesk', 'monospace'],
+                    },
+                    colors: {
+                        'neon-blue': '#00f3ff',
+                        'neon-purple': '#bc13fe',
+                        'glass-bg': 'rgba(10, 10, 12, 0.6)',
+                        'glass-border': 'rgba(255, 255, 255, 0.1)',
+                    },
+                    backgroundImage: {
+                        'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Import Map -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "three": "https://esm.sh/three@0.160.0",
+            "@react-three/fiber": "https://esm.sh/@react-three/fiber@8.15.12?external=react,react-dom,three",
+            "@react-three/drei": "https://esm.sh/@react-three/drei@9.96.1?external=react,react-dom,three,@react-three/fiber",
+            "framer-motion": "https://esm.sh/framer-motion@10.16.16?external=react,react-dom",
+            "lucide-react": "https://esm.sh/lucide-react@0.303.0?external=react,react-dom",
+            "maath/random/dist/maath-random.esm": "https://esm.sh/maath@0.10.7/random/dist/maath-random.esm?external=three"
+        }
+    }
+    </script>
+
+    <style>
+        body {
+            margin: 0;
+            background-color: #050505;
+            color: white;
+            overflow-x: hidden; /* Prevent horizontal scroll */
+            overflow-y: auto;   /* Allow vertical scroll */
+        }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.02);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        .glass-panel {
+            background: rgba(18, 18, 20, 0.65);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.36);
+        }
+
+        .noise-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0.03;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <div class="noise-overlay"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef, useMemo, Suspense, useCallback } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import * as THREE from 'three';
+        import { Canvas, useFrame, useThree } from '@react-three/fiber';
+        import { Float, Stars, MeshDistortMaterial, Environment, Text, Sparkles } from '@react-three/drei';
+        import { motion, AnimatePresence, Reorder } from 'framer-motion';
+        import { Play, Pause, RotateCcw, Zap, Coffee, Brain, ChevronRight, CheckCircle2, Circle, Volume2, VolumeX, Radio, Plus, X, GripVertical, Trash2 } from 'lucide-react';
+        import * as random from 'maath/random/dist/maath-random.esm';
+
+        // --- Sound Logic ---
+        const useSound = () => {
+            const [soundType, setSoundType] = useState('neural'); // 'neural', 'analog', 'mute'
+            
+            const playAlarm = useCallback(() => {
+                if (soundType === 'mute') return;
+
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+
+                const ctx = new AudioContext();
+                const now = ctx.currentTime;
+
+                if (soundType === 'neural') {
+                    // Sci-Fi Swell & Pulse
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+                    osc.frequency.exponentialRampToValueAtTime(440, now + 0.5);
+                    
+                    gain.gain.setValueAtTime(0, now);
+                    gain.gain.linearRampToValueAtTime(0.3, now + 0.1);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 1.5);
+
+                    osc.start(now);
+                    osc.stop(now + 1.5);
+                    
+                    // Secondary harmonic
+                    const osc2 = ctx.createOscillator();
+                    const gain2 = ctx.createGain();
+                    osc2.connect(gain2);
+                    gain2.connect(ctx.destination);
+                    osc2.type = 'triangle';
+                    osc2.frequency.setValueAtTime(440, now);
+                    osc2.frequency.linearRampToValueAtTime(220, now + 1.5);
+                    gain2.gain.setValueAtTime(0.05, now);
+                    gain2.gain.linearRampToValueAtTime(0, now + 1.5);
+                    osc2.start(now);
+                    osc2.stop(now + 1.5);
+
+                } else if (soundType === 'analog') {
+                    // Classic Digital Beep pattern
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(880, now);
+                    
+                    // Beep Beep Beep
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.setValueAtTime(0, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now + 0.2);
+                    gain.gain.setValueAtTime(0, now + 0.3);
+                    gain.gain.setValueAtTime(0.1, now + 0.4);
+                    gain.gain.setValueAtTime(0, now + 0.5);
+
+                    osc.start(now);
+                    osc.stop(now + 0.6);
+                }
+            }, [soundType]);
+
+            return { soundType, setSoundType, playAlarm };
+        };
+
+        // --- 3D Scene Components ---
+
+        function BackgroundParticles({ count = 1500 }) {
+            const { size, viewport } = useThree();
+            const points = useRef();
+            
+            const particlesPosition = useMemo(() => {
+                const positions = new Float32Array(count * 3);
+                random.inSphere(positions, { radius: 25 });
+                return positions;
+            }, [count]);
+
+            useFrame((state, delta) => {
+                if(points.current) {
+                    points.current.rotation.x -= delta / 20;
+                    points.current.rotation.y -= delta / 25;
+                }
+            });
+
+            return (
+                <points ref={points}>
+                    <bufferGeometry>
+                        <bufferAttribute
+                            attach="attributes-position"
+                            count={particlesPosition.length / 3}
+                            array={particlesPosition}
+                            itemSize={3}
+                        />
+                    </bufferGeometry>
+                    <pointsMaterial
+                        size={0.035}
+                        color="#ffffff"
+                        sizeAttenuation={true}
+                        depthWrite={false}
+                        transparent
+                        opacity={0.3}
+                    />
+                </points>
+            );
+        }
+
+        function FocusCore({ isRunning, mode }) {
+            const meshRef = useRef();
+            const materialRef = useRef();
+            const { viewport } = useThree();
+            
+            // Core colors based on mode
+            const colors = {
+                focus: "#4f46e5", // Indigo/Blue
+                creative: "#d946ef", // Fuschia
+                recharge: "#10b981", // Emerald
+            };
+
+            const activeColor = colors[mode] || colors.focus;
+
+            useFrame((state, delta) => {
+                const time = state.clock.getElapsedTime();
+                
+                // Base rotation
+                meshRef.current.rotation.x = time * 0.15;
+                meshRef.current.rotation.y = time * 0.25;
+
+                // React to mouse
+                const x = (state.mouse.x * viewport.width) / 2;
+                const y = (state.mouse.y * viewport.height) / 2;
+                
+                // Smooth damping
+                meshRef.current.position.x = THREE.MathUtils.lerp(meshRef.current.position.x, x * 0.08, 0.05);
+                meshRef.current.position.y = THREE.MathUtils.lerp(meshRef.current.position.y, y * 0.08, 0.05);
+
+                // Material Animation
+                if (materialRef.current) {
+                    // Distort more when running
+                    const targetDistort = isRunning ? 0.65 : 0.3;
+                    const targetSpeed = isRunning ? 3.5 : 1.5;
+                    
+                    materialRef.current.distort = THREE.MathUtils.lerp(materialRef.current.distort, targetDistort, 0.03);
+                    materialRef.current.speed = THREE.MathUtils.lerp(materialRef.current.speed, targetSpeed, 0.03);
+                    materialRef.current.color.lerp(new THREE.Color(activeColor), 0.05);
+                }
+            });
+
+            return (
+                <Float speed={2} rotationIntensity={0.5} floatIntensity={0.5}>
+                    <mesh ref={meshRef} scale={2}>
+                        <icosahedronGeometry args={[1, 16]} />
+                        <MeshDistortMaterial
+                            ref={materialRef}
+                            color={activeColor}
+                            envMapIntensity={1}
+                            clearcoat={1}
+                            clearcoatRoughness={0.1}
+                            metalness={0.2}
+                            roughness={0.1}
+                            distort={0.4}
+                            speed={2}
+                        />
+                    </mesh>
+                    {/* Outer Rings - purely aesthetic */}
+                    <mesh scale={3.5} rotation={[Math.PI / 2, 0, 0]}>
+                        <torusGeometry args={[1, 0.005, 16, 100]} />
+                        <meshBasicMaterial color={activeColor} transparent opacity={0.15} />
+                    </mesh>
+                    <mesh scale={4.2} rotation={[0, Math.PI / 4, 0]}>
+                        <torusGeometry args={[1, 0.005, 16, 100]} />
+                        <meshBasicMaterial color="#ffffff" transparent opacity={0.08} />
+                    </mesh>
+                </Float>
+            );
+        }
+
+        function Scene({ isRunning, mode }) {
+            return (
+                <Canvas camera={{ position: [0, 0, 8], fov: 45 }} dpr={[1, 2]}>
+                    <color attach="background" args={['#050505']} />
+                    <fog attach="fog" args={['#050505', 5, 20]} />
+                    <ambientLight intensity={0.5} />
+                    <directionalLight position={[10, 10, 5]} intensity={1.5} color="#ffffff" />
+                    <spotLight position={[-10, -10, -5]} intensity={1} color="#4c1d95" />
+                    
+                    <BackgroundParticles />
+                    <FocusCore isRunning={isRunning} mode={mode} />
+                    
+                    <Environment preset="city" />
+                    <Sparkles count={40} scale={12} size={3} speed={0.4} opacity={0.4} color="#fff" />
+                </Canvas>
+            );
+        }
+
+        // --- UI Components ---
+
+        const MODES = [
+            { id: 'focus', label: 'Deep Focus', duration: 25, color: 'text-indigo-400', icon: Brain, description: "Pure concentration blocks." },
+            { id: 'creative', label: 'Flow State', duration: 45, color: 'text-fuchsia-400', icon: Zap, description: "Extended sessions for ideation." },
+            { id: 'recharge', label: 'Quick Recharge', duration: 5, color: 'text-emerald-400', icon: Coffee, description: "Short breaks to reset." },
+        ];
+
+        function Timer({ timeLeft, totalTime, isRunning, toggleTimer, resetTimer, mode }) {
+            const minutes = Math.floor(timeLeft / 60);
+            const seconds = timeLeft % 60;
+            const progress = (timeLeft / (totalTime * 60)) * 100;
+            const radius = 120;
+            const circumference = 2 * Math.PI * radius;
+            const strokeDashoffset = circumference - (progress / 100) * circumference;
+
+            return (
+                <div className="relative flex flex-col items-center justify-center p-4 md:p-8">
+                    {/* SVG Ring - Responsive Size */}
+                    <div className="relative w-64 h-64 md:w-80 md:h-80 flex items-center justify-center">
+                        <svg className="w-full h-full transform -rotate-90">
+                            {/* Track */}
+                            <circle
+                                cx="50%"
+                                cy="50%"
+                                r="45%"
+                                fill="transparent"
+                                stroke="rgba(255,255,255,0.05)"
+                                strokeWidth="4"
+                            />
+                            {/* Progress */}
+                            <circle
+                                cx="50%"
+                                cy="50%"
+                                r="45%"
+                                fill="transparent"
+                                stroke="currentColor"
+                                strokeWidth="4"
+                                strokeDasharray={circumference * 0.9} 
+                                // Adjusted circumference calculation for 45% radius (approx 0.9 of 50%)
+                                // Just using standard percentage calculation for simplicity in display
+                                strokeDashoffset={circumference * 0.9 - (progress / 100) * (circumference * 0.9)}
+                                strokeLinecap="round"
+                                className={`transition-all duration-1000 ease-linear ${MODES.find(m => m.id === mode).color}`}
+                                style={{
+                                    strokeDasharray: '282%', // Approx for r=45%
+                                    strokeDashoffset: `${282 - (progress / 100) * 282}%`
+                                }}
+                            />
+                        </svg>
+                        
+                        {/* Time Display */}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center">
+                            <motion.span 
+                                key={minutes}
+                                initial={{ y: 20, opacity: 0 }}
+                                animate={{ y: 0, opacity: 1 }}
+                                className="font-mono text-6xl md:text-7xl font-bold tracking-tighter text-white"
+                            >
+                                {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+                            </motion.span>
+                            <span className="text-[10px] md:text-xs uppercase tracking-[0.3em] text-gray-500 mt-2 font-medium">
+                                {isRunning ? 'Session Active' : 'Session Paused'}
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Controls */}
+                    <div className="flex items-center gap-6 mt-6">
+                        <button 
+                            onClick={resetTimer}
+                            className="p-3 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-all"
+                            aria-label="Reset Timer"
+                        >
+                            <RotateCcw size={20} />
+                        </button>
+                        
+                        <button 
+                            onClick={toggleTimer}
+                            className={`p-5 rounded-full ${isRunning ? 'bg-red-500/20 text-red-400' : 'bg-white text-black'} hover:scale-105 transition-all duration-300 flex items-center justify-center shadow-lg shadow-indigo-500/20`}
+                            aria-label={isRunning ? "Pause" : "Start"}
+                        >
+                            {isRunning ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}
+                        </button>
+
+                         <div className="w-[44px]"></div> {/* Spacer to balance layout */}
+                    </div>
+                </div>
+            );
+        }
+
+        function ModeSelector({ currentMode, setMode, resetTimer }) {
+            return (
+                <div className="grid grid-cols-1 gap-3 w-full">
+                    {MODES.map((mode) => {
+                        const Icon = mode.icon;
+                        const isActive = currentMode === mode.id;
+                        
+                        return (
+                            <button
+                                key={mode.id}
+                                onClick={() => {
+                                    setMode(mode.id);
+                                    resetTimer(mode.duration);
+                                }}
+                                className={`relative group flex items-center p-4 rounded-xl border transition-all duration-300 ${
+                                    isActive 
+                                    ? 'bg-white/10 border-white/20' 
+                                    : 'bg-transparent border-transparent hover:bg-white/5'
+                                }`}
+                            >
+                                <div className={`p-2 rounded-lg ${isActive ? 'bg-white/10' : 'bg-white/5'} mr-4 transition-colors`}>
+                                    <Icon size={20} className={isActive ? mode.color : 'text-gray-400'} />
+                                </div>
+                                <div className="text-left">
+                                    <h3 className={`text-sm font-semibold ${isActive ? 'text-white' : 'text-gray-400 group-hover:text-white'}`}>
+                                        {mode.label}
+                                    </h3>
+                                    <p className="text-xs text-gray-500 mt-0.5">{mode.duration} min</p>
+                                </div>
+                                {isActive && (
+                                    <motion.div 
+                                        layoutId="active-indicator"
+                                        className="absolute right-4 w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]"
+                                    />
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+            );
+        }
+
+        function SoundControl({ soundType, setSoundType }) {
+            const types = [
+                { id: 'mute', icon: VolumeX, label: 'Mute' },
+                { id: 'neural', icon: Zap, label: 'Neural' },
+                { id: 'analog', icon: Radio, label: 'Analog' },
+            ];
+
+            return (
+                <div className="flex items-center gap-2 bg-black/20 p-1 rounded-lg border border-white/5">
+                    {types.map((type) => {
+                        const Icon = type.icon;
+                        const isActive = soundType === type.id;
+                        return (
+                            <button
+                                key={type.id}
+                                onClick={() => setSoundType(type.id)}
+                                className={`flex-1 flex items-center justify-center p-2 rounded-md transition-all ${
+                                    isActive ? 'bg-white/10 text-white shadow-sm' : 'text-gray-500 hover:text-gray-300'
+                                }`}
+                                title={type.label}
+                            >
+                                <Icon size={16} />
+                            </button>
+                        );
+                    })}
+                </div>
+            );
+        }
+
+        function TaskList() {
+            const [tasks, setTasks] = useState([
+                { id: 1, text: "Review Engineering Specs", done: false },
+                { id: 2, text: "Update Documentation", done: true },
+                { id: 3, text: "Design System Audit", done: false },
+            ]);
+            const [newTask, setNewTask] = useState("");
+
+            const handleAddTask = (e) => {
+                e.preventDefault();
+                if (!newTask.trim()) return;
+                const task = {
+                    id: Date.now(),
+                    text: newTask,
+                    done: false
+                };
+                // Add to top of list
+                setTasks([task, ...tasks]);
+                setNewTask("");
+            };
+
+            const toggleTask = (id) => {
+                const taskIndex = tasks.findIndex(t => t.id === id);
+                if (taskIndex === -1) return;
+
+                const newTasks = [...tasks];
+                const task = newTasks[taskIndex];
+                
+                // Toggle status
+                task.done = !task.done;
+                
+                // Remove from current position
+                newTasks.splice(taskIndex, 1);
+                
+                if (task.done) {
+                    // If done, move to bottom
+                    newTasks.push(task);
+                } else {
+                    // If unchecked, move to top (or just above the first completed item)
+                    // For simplicity and "back to focus" feel, let's put it at the very top
+                    newTasks.unshift(task);
+                }
+                
+                setTasks(newTasks);
+            };
+
+            const deleteTask = (id) => {
+                setTasks(tasks.filter(t => t.id !== id));
+            };
+
+            return (
+                <div className="w-full h-full flex flex-col">
+                    <h3 className="text-xs font-mono uppercase tracking-wider text-gray-500 mb-4">Current Objectives</h3>
+                    
+                    {/* Add Task Input */}
+                    <form onSubmit={handleAddTask} className="flex gap-2 mb-4">
+                        <input 
+                            type="text" 
+                            value={newTask}
+                            onChange={(e) => setNewTask(e.target.value)}
+                            placeholder="Add new task..."
+                            className="flex-grow bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500/50 transition-colors"
+                        />
+                        <button 
+                            type="submit"
+                            className="p-2 bg-white/10 hover:bg-white/20 rounded-lg text-white transition-colors"
+                        >
+                            <Plus size={18} />
+                        </button>
+                    </form>
+
+                    {/* Task List - Scrollable Area */}
+                    <div className="flex-grow overflow-y-auto pr-1 -mr-1 custom-scrollbar min-h-[150px]">
+                        <Reorder.Group axis="y" values={tasks} onReorder={setTasks} className="space-y-2">
+                            {tasks.map(task => (
+                                <Reorder.Item 
+                                    key={task.id} 
+                                    value={task}
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, scale: 0.95 }}
+                                    className="relative"
+                                >
+                                    <div 
+                                        className={`group flex items-center p-3 rounded-lg border transition-all duration-300 ${
+                                            task.done 
+                                            ? 'bg-black/20 border-white/5 opacity-60' 
+                                            : 'bg-white/[0.03] border-white/10 hover:border-white/20'
+                                        }`}
+                                    >
+                                        {/* Drag Handle */}
+                                        <div className="cursor-grab active:cursor-grabbing p-1 mr-2 text-gray-600 hover:text-gray-400">
+                                            <GripVertical size={14} />
+                                        </div>
+
+                                        {/* Checkbox */}
+                                        <button 
+                                            onClick={() => toggleTask(task.id)}
+                                            className="mr-3 focus:outline-none"
+                                        >
+                                            {task.done 
+                                                ? <CheckCircle2 size={18} className="text-emerald-500" /> 
+                                                : <Circle size={18} className="text-gray-500 group-hover:text-indigo-400 transition-colors" />
+                                            }
+                                        </button>
+                                        
+                                        {/* Text */}
+                                        <span className={`text-sm flex-grow font-light truncate ${task.done ? 'line-through text-gray-500' : 'text-gray-200'}`}>
+                                            {task.text}
+                                        </span>
+
+                                        {/* Delete Button */}
+                                        <button 
+                                            onClick={() => deleteTask(task.id)}
+                                            className="ml-2 p-1.5 rounded-md text-gray-600 opacity-0 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-400 transition-all"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
+                                </Reorder.Item>
+                            ))}
+                        </Reorder.Group>
+                        {tasks.length === 0 && (
+                            <div className="text-center py-8 text-gray-600 text-xs italic">
+                                No active tasks. Stay focused.
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        function App() {
+            // State
+            const [mode, setMode] = useState('focus'); // focus, creative, recharge
+            const [timeLeft, setTimeLeft] = useState(25 * 60);
+            const [isActive, setIsActive] = useState(false);
+            const { soundType, setSoundType, playAlarm } = useSound();
+            
+            // Initial Load Animation
+            const [isLoaded, setIsLoaded] = useState(false);
+            useEffect(() => {
+                const timer = setTimeout(() => setIsLoaded(true), 1000);
+                return () => clearTimeout(timer);
+            }, []);
+
+            // Timer Logic
+            useEffect(() => {
+                let interval = null;
+                if (isActive && timeLeft > 0) {
+                    interval = setInterval(() => {
+                        setTimeLeft(timeLeft => timeLeft - 1);
+                    }, 1000);
+                } else if (timeLeft === 0 && isActive) {
+                    setIsActive(false);
+                    // Play Sound Loop 3 times
+                    let count = 0;
+                    const intervalId = setInterval(() => {
+                        playAlarm();
+                        count++;
+                        if (count >= 3) clearInterval(intervalId);
+                    }, 1500);
+                }
+                return () => clearInterval(interval);
+            }, [isActive, timeLeft, playAlarm]);
+
+            const toggleTimer = () => setIsActive(!isActive);
+            
+            const resetTimer = (newDuration = null) => {
+                setIsActive(false);
+                const duration = newDuration ? newDuration : MODES.find(m => m.id === mode).duration;
+                setTimeLeft(duration * 60);
+            };
+
+            const formatTitle = () => {
+                const minutes = Math.floor(timeLeft / 60);
+                const seconds = timeLeft % 60;
+                return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')} - Focus Flow`;
+            };
+
+            useEffect(() => {
+                document.title = formatTitle();
+            }, [timeLeft]);
+
+            return (
+                <div className="relative w-full min-h-screen text-white font-sans selection:bg-indigo-500/30">
+                    
+                    {/* 3D Background Layer - Fixed position to stay behind scroll */}
+                    <div className="fixed inset-0 z-0">
+                        <Suspense fallback={null}>
+                            <Scene isRunning={isActive} mode={mode} />
+                        </Suspense>
+                    </div>
+
+                    {/* UI Layer - Scrollable */}
+                    <AnimatePresence>
+                        {isLoaded && (
+                            <motion.div 
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                transition={{ duration: 1.5 }}
+                                className="relative z-10 w-full min-h-screen flex flex-col justify-center items-center py-10 px-4 md:px-8 lg:px-20 gap-8"
+                            >
+                                <div className="w-full max-w-6xl flex flex-col lg:flex-row items-stretch justify-center gap-8">
+                                    
+                                    {/* Left Column: Info & Modes (Bento Grid Style) */}
+                                    <motion.div 
+                                        initial={{ x: -50, opacity: 0 }}
+                                        animate={{ x: 0, opacity: 1 }}
+                                        transition={{ delay: 0.5, duration: 0.8 }}
+                                        className="w-full max-w-sm flex flex-col gap-4 order-2 lg:order-1 mx-auto lg:mx-0"
+                                    >
+                                        {/* Header Card */}
+                                        <div className="glass-panel p-6 rounded-2xl">
+                                            <div className="flex items-center justify-between mb-2">
+                                                <div className="flex items-center gap-2">
+                                                    <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse"></div>
+                                                    <span className="text-xs font-mono text-gray-400">SYS.ONLINE</span>
+                                                </div>
+                                            </div>
+                                            <h1 className="text-2xl font-bold font-mono tracking-tight">Focus Flow</h1>
+                                            <p className="text-sm text-gray-500 mt-1">
+                                                Orchestrate your attention spans with high-fidelity timing.
+                                            </p>
+                                        </div>
+
+                                        {/* Modes Card */}
+                                        <div className="glass-panel p-6 rounded-2xl">
+                                            <div className="flex justify-between items-center mb-4">
+                                                <h2 className="text-xs font-mono uppercase tracking-wider text-gray-500">Protocol</h2>
+                                                <div className="flex items-center gap-1">
+                                                    <Volume2 size={12} className="text-gray-500"/>
+                                                    <span className="text-[10px] text-gray-500 uppercase">Audio</span>
+                                                </div>
+                                            </div>
+                                            
+                                            <ModeSelector currentMode={mode} setMode={setMode} resetTimer={resetTimer} />
+                                            
+                                            <div className="mt-4 pt-4 border-t border-white/5">
+                                                <SoundControl soundType={soundType} setSoundType={setSoundType} />
+                                            </div>
+                                        </div>
+                                        
+                                        {/* Task Card */}
+                                        <div className="glass-panel p-6 rounded-2xl flex-grow flex flex-col">
+                                            <TaskList />
+                                        </div>
+                                    </motion.div>
+
+                                    {/* Right Column: Main Timer (Hero) */}
+                                    <motion.div 
+                                        initial={{ scale: 0.9, opacity: 0 }}
+                                        animate={{ scale: 1, opacity: 1 }}
+                                        transition={{ delay: 0.2, duration: 0.8 }}
+                                        className="order-1 lg:order-2 w-full lg:w-auto flex-grow max-w-2xl mx-auto lg:mx-0"
+                                    >
+                                        <div className="glass-panel p-6 md:p-12 rounded-[2.5rem] backdrop-blur-3xl bg-black/40 border border-white/10 shadow-2xl relative overflow-hidden h-full flex flex-col justify-center">
+                                            {/* Decorative Gradients */}
+                                            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-1/2 bg-gradient-to-b from-indigo-500/10 to-transparent pointer-events-none" />
+                                            
+                                            <Timer 
+                                                timeLeft={timeLeft} 
+                                                totalTime={MODES.find(m => m.id === mode).duration} 
+                                                isRunning={isActive}
+                                                toggleTimer={toggleTimer}
+                                                resetTimer={() => resetTimer()}
+                                                mode={mode}
+                                            />
+
+                                            {/* Footer Info */}
+                                            <div className="mt-8 flex justify-between items-center px-4 border-t border-white/5 pt-6">
+                                                <div className="text-left">
+                                                    <p className="text-[10px] text-gray-500 uppercase tracking-widest font-mono">Current Mode</p>
+                                                    <p className="text-sm font-medium text-gray-200">{MODES.find(m => m.id === mode).label}</p>
+                                                </div>
+                                                <div className="text-right">
+                                                    <p className="text-[10px] text-gray-500 uppercase tracking-widest font-mono">Status</p>
+                                                    <p className={`text-sm font-medium ${isActive ? 'text-indigo-400' : 'text-gray-400'}`}>
+                                                        {isActive ? 'Processing...' : 'Standby'}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </motion.div>
+
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+
+                    {/* Loader */}
+                    <AnimatePresence>
+                        {!isLoaded && (
+                            <motion.div 
+                                exit={{ opacity: 0 }}
+                                className="fixed inset-0 z-50 bg-black flex items-center justify-center"
+                            >
+                                <div className="flex flex-col items-center gap-4">
+                                    <div className="w-12 h-12 border-2 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
+                                    <p className="text-xs font-mono text-indigo-500 animate-pulse">INITIALIZING CORE...</p>
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
